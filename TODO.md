@@ -2,10 +2,34 @@
 
 ## Planned features
 
-None recorded yet.
+- **Each release attaches a PKGBUILD for that version.** AUR registration is closed
+  (2026-12-21, `.scratch/aur-package/issues/03`), so Arch users have no package pacman
+  tracks. The committed `packaging/aur/PKGBUILD` is at 0.3.1 while 2.0.0 is released,
+  since only the paused hyprmuse-aur job moves it. `scripts/package` would write one for
+  the version it builds, and the README's Setup would say to download it and run
+  `makepkg -si`. `packaging/aur/update.sh` reads a published release today, so it needs a
+  way to take the files just built. Not yet tried: an install from such a PKGBUILD.
+- **`hyprmuse --version`.** Someone who installed the binary by hand cannot tell which
+  release it is. The binary lacks the package's metadata
+  (`hyprmuse/sources/base.py`, `hyprmuse_user_agent`), so `packaging/build-binary.sh` has
+  to bundle it; the binary's User-Agent then names its version too.
+- **Wikiquote pages whose title matches come first in search.** `Wikiquote.search` keeps
+  the full-text search's order, so on 2026-12-21 "Radiohead" listed "Matt Smith (actor)"
+  second and "Thom Yorke" seventh. Order title matches first and keep the rest, as
+  `genius._by_name_match` does for artists.
+- **A short notice when Genius has no token.** `cli._gather` prints the whole
+  `genius._token_help` on every search over all sources. Say in a few words that Genius is
+  off and that `--source genius` explains how to turn it on.
 
 ## Open issues
 
+- **Wikiquote verse loses its line breaks.** `wikiquote.strip_markup` deletes `<br>` like
+  any other tag, so lines run together and words stick: a Bob Dylan quote is stored as
+  "it will bemisinterpreted. it will not change.it will follow you". On 2026-12-21 the en
+  pages had `<br>` in 88 of 128 bullets for Emily Dickinson, 106 of 216 for William Blake
+  and 120 of 485 for Bob Dylan. Closed by storing each line as its own entry of
+  `Item.lines`, with `{{pb}}` as a stanza break; stored libraries need
+  `hyprmuse update --all` afterwards, which the release has to say.
 - **Two auto-merge runs at the same moment can still merge two raises to one version.**
   `automerge.yml` re-checks the raise right before merging (review 26, F1), which
   narrows the race to two runs that both check before either merges; the second merge
