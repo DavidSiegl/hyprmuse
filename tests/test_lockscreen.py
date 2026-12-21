@@ -327,5 +327,14 @@ def test_markup_styles_each_part_as_its_settings_say():
                                     opacity=90),
               "author": config.Style()}
     assert lockscreen.quote(cfg(styles=styles), markup=True) == (
-        "<span weight='bold' style='italic' color='#e0e0e0' size='120%' alpha='90%'>"
+        "\u200b<span weight='bold' style='italic' color='#e0e0e0' size='120%' alpha='90%'>"
         "a line</span>\n\n— Some Name")
+
+
+def test_a_sized_quote_does_not_start_the_markup():
+    """hyprlock resets the size of a span at the very start of the text."""
+    store(Item(lines=["a line"]))
+    sized = cfg(styles={**config.STYLES, "quote": config.Style(size=200)})
+    assert lockscreen.quote(sized, markup=True).startswith("\u200b<span size='200%'>")
+    unsized = cfg(styles={**config.STYLES, "quote": config.Style(bold=True)})
+    assert lockscreen.quote(unsized, markup=True).startswith("<span")

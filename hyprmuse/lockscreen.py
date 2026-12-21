@@ -35,7 +35,7 @@ def quote(cfg: dict, *, subject: str = "", domain: str = "", source: str = "",
     ``show_note`` appends the item's citation note, when it has one.
     ``markup`` returns the same text as valid Pango markup, styled as
     ``cfg["styles"]`` says; the box still counts the characters shown, not the
-    markup's.
+    markup's. A quote with a size of its own starts with a zero-width space.
 
     The result is the quote body, a blank line, then "— Name" or "— Name: Work",
     then the note if shown. The body fits the box ``cfg`` describes; when no
@@ -143,11 +143,16 @@ def _render(pick: _Pick, fit: _Fit, *, show_note: bool,
         # Only now: escaping before the wrap or the trim would count "&amp;" as
         # five characters, and could cut it in two.
         parts = {part: _span(text, styles[part]) for part, text in parts.items()}
+        if styles["quote"].size != 100:
+            # hyprlock's renderer lays a scale of 1 over the whole text, which
+            # beats any size set at its very first character (hyprgraphics,
+            # TextResource.cpp). A zero-width space takes that place.
+            parts["quote"] = "\u200b" + parts["quote"]
     return f"{parts['quote']}\n\n{parts['author']}"
 
 
 def _span(text: str, style: config.Style) -> str:
-    """``text`` escaped for Pango markup, in one <span> if ``style`` changes anything."""
+    """``text`` escaped for Pango markup, in one <span> if ``style`` changes it."""
     attrs = []
     if style.bold:
         attrs.append("weight='bold'")
