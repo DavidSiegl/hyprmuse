@@ -22,18 +22,7 @@ the lockscreen never waits on the network.
 | `poetrydb` | poetry | ~130 classic poets, full poems | public domain |
 | `gutenberg` | prose | passages from public-domain books | public domain |
 
-Sources fall into two kinds. **Sliceable** items (lyrics, poems) are quoted as a
-random window of consecutive lines taken from within one stanza, so a slice
-never runs from a verse into its chorus. **Atomic** items (a Wikiquote
-quotation, a prose passage) are quoted whole and word-wrapped.
-
-Every pick is checked against the box it has to fit (`width`, `max_lines`,
-`max_chars`). A window that overflows is shortened a line at a time, and an
-item that cannot fit at all is skipped in favour of another. Only when nothing
-in the library fits does the output get cut off.
-
-Libraries harvested before stanza breaks were stored still work, but slice as
-one long stanza. Run `hyprmuse update --all` once to pick the breaks up.
+How a quote is picked and fitted to the screen is in [How it works](https://github.com/DavidSiegl/hyprmuse/blob/main/docs/how-it-works.md).
 
 ## Setup
 
@@ -53,9 +42,6 @@ Or install the `hyprmuse` package from PyPI, which needs Python 3.14 or newer.
 ```bash
 uv tool install hyprmuse    # or: pipx install --python python3.14 hyprmuse
 ```
-
-Or run it from a checkout with `uv sync`, then `uv run hyprmuse` in place of `hyprmuse`
-below.
 
 ## Usage
 
@@ -77,20 +63,18 @@ hyprmuse quote --domain poetry --width 50
 hyprmuse quote --max-lines 4 --max-chars 160  # fit a small label
 hyprmuse quote --source wikiquote --note
 hyprmuse quote --seed 42                # deterministic
+hyprmuse quote --markup                 # styled, as Pango markup for hyprlock
 ```
 
-`--lang` selects the Wikiquote language edition: `en` (the default), `de`, `fr`, `es`,
-`it`, `pt`, `pl`, `ru` or `nl`. hyprmuse knows how each of these lays out its pages, so it
-keeps only the subject's own words and leaves out quotes about them or wrongly
-attributed to them; another edition may work, but may mix those in. Harvesting
-is throttled and cached; `add` is the slow step, `quote` reads only local files.
+`--lang` selects the Wikiquote language edition, `en` by default. `add` is slow, since it
+downloads politely; `quote` reads only local files.
 
 ## Hyprlock integration
 
 ```ini
 label {
     monitor =
-    text = cmd[update:0] ~/.local/bin/hyprmuse quote --width 60
+    text = cmd[update:0] ~/.local/bin/hyprmuse quote --markup --width 60
     color = rgba(200, 200, 200, 1.0)
     font_size = 20
     font_family = Noto Sans
@@ -100,73 +84,49 @@ label {
 }
 ```
 
-From a checkout, the command is `/path/to/hyprmuse/.venv/bin/hyprmuse`.
-`quote.py` is kept as a compatibility shim, so an existing config pointing at
-`/path/to/hyprmuse/quote.py` keeps working — only the directory name changed.
+`--markup` makes the author line smaller and dimmer; without it, hyprmuse prints plain
+text. If your `hyprlock.conf` already escapes the output or wraps it in tags, for
+example with `sed` or `printf`, drop that when you add `--markup`: otherwise the text
+is escaped twice.
 
 ## Configuration
 
-Optional, at `~/.config/hyprmuse/config.toml`:
+Optional, at `~/.config/hyprmuse/config.toml`, for example:
 
 ```toml
 [quote]
-lines = 3           # lines taken from sliceable items
-width = 60          # wrap width, 0 disables wrapping
-max_lines = 6       # most lines after wrapping, 0 disables
-max_chars = 0       # most characters after wrapping, 0 disables
-min_line_chars = 2  # skip lines shorter than this ("-", "I") when slicing
-weighting = "subject"  # "subject" = every subject equally likely
-                       # "quote"   = every quote equally likely
-avoid_repeats = 20  # don't repeat within the last N quotes
+width = 60          # wrap width
+max_lines = 6       # most lines after wrapping
 
-# per-subject overrides, keyed as shown by `hyprmuse list`
-[subjects."genius:342499"]
-weight = 2.0
-enabled = true
+[style.quote]       # with --markup
+bold = true
+
+[style.author]
+size = 80           # percent of the label's font size
+opacity = 70        # percent
 ```
 
-`weighting = "subject"` is the default so a 162-song band does not drown out an
-author with nine quotes.
+[Configuration](https://github.com/DavidSiegl/hyprmuse/blob/main/docs/configuration.md) lists every setting, including how often each
+subject is quoted.
 
 ### Genius access token
 
-Genius finds artists and lists their songs through its [official API](https://docs.genius.com),
-which needs an access token; without one, `genius` reports itself unavailable and
-`add` or `update` from it fails. Since 2.0.0 this is required, where earlier
-versions needed no setup. Create an API client at <https://genius.com/api-clients>,
-generate its access token, and put it in the environment, which keeps the secret out of
-a dotfiles repository and wins when both are set,
+The `genius` source needs an access token. Create an API client at
+<https://genius.com/api-clients>, generate its access token, and put it in the
+environment:
 
 ```bash
 export GENIUS_ACCESS_TOKEN=...
 ```
 
-or in `config.toml`, to set it once and forget it:
+or in `config.toml`:
 
 ```toml
 [genius]
 access_token = "..."
 ```
 
-The lyrics themselves are still read from each song's page on genius.com.
-
-A setting of the wrong type or out of range, such as `width = "wide"` or
-`lines = 0`, keeps its default, and `hyprmuse quote` names it on stderr; the
-lockscreen still gets its quote. A subject file that cannot be read is skipped
-the same way.
-
-## Storage
-
-```
-~/.local/share/hyprmuse/subjects/*.json   one file per subject
-~/.local/share/hyprmuse/recent.json       recently shown, for repeat avoidance
-~/.config/hyprmuse/config.toml            optional settings
-```
-
-Harvested text lives outside the repository, so scraped content stays out of git.
-
 ## License
 
-MIT; see `LICENSE`. The release binary also bundles Python, the packages hyprmuse
-depends on, and the C libraries linked into them, each under its own license; each
-release carries their notices as `hyprmuse-third-party-licenses.txt`.
+MIT; see `LICENSE`. The release binary also bundles third-party software, whose notices
+each release carries as `hyprmuse-third-party-licenses.txt`.

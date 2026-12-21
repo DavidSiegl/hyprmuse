@@ -5,6 +5,7 @@ nothing fits) and about repeat avoidance lives here, behind ``quote``.
 """
 
 import hashlib
+import html
 import json
 import random
 import textwrap
@@ -18,18 +19,23 @@ DASH = "—"
 
 
 def quote(cfg: dict, *, subject: str = "", domain: str = "", source: str = "",
-          seed: int | None = None, show_note: bool = False) -> str | None:
+          seed: int | None = None, show_note: bool = False,
+          markup: bool = False) -> str | None:
     """A random quote from the library, rendered as text for the lockscreen.
 
     ``cfg`` is a config dict shaped like ``config.load_config()``'s: the keys
     of ``config.DEFAULTS`` (each documented there) plus ``"subjects"``, the
-    per-subject ``enabled``/``weight`` table. A caller overriding a setting
+    per-subject ``enabled``/``weight`` table, and ``"styles"``, a
+    ``config.Style`` for each key of ``config.STYLES``. A caller overriding a setting
     replaces its key before the call.
 
     ``subject`` (a token, resolved by ``library.find``), ``domain`` and
     ``source`` restrict which stored subjects are drawn from; empty means any.
     ``seed`` makes the draw deterministic and leaves the repeat history alone.
     ``show_note`` appends the item's citation note, when it has one.
+    ``markup`` returns the same text as valid Pango markup, styled as
+    ``cfg["styles"]`` says; the box still counts the characters shown, not the
+    markup's. A quote with a size of its own starts with a zero-width space.
 
     The result is the quote body, a blank line, then "— Name" or "— Name: Work",
     then the note if shown. The body fits the box ``cfg`` describes; when no
@@ -64,7 +70,8 @@ def quote(cfg: dict, *, subject: str = "", domain: str = "", source: str = "",
 
     if keep > 0 and seed is None:
         _save_recent(recent + [chosen.fingerprint()], keep)
-    return _render(chosen, fit, show_note=show_note)
+    return _render(chosen, fit, show_note=show_note,
+                   styles=cfg["styles"] if markup else None)
 
 
 @dataclass(frozen=True)
@@ -123,14 +130,42 @@ class _Pick:
         return hashlib.sha1(seed.encode("utf-8")).hexdigest()[:16]
 
 
-def _render(pick: _Pick, fit: _Fit, *, show_note: bool) -> str:
+def _render(pick: _Pick, fit: _Fit, *, show_note: bool,
+            styles: dict[str, config.Style] | None) -> str:
+    """The text of ``pick``: Pango markup in ``styles``, or plain when that is None."""
     who = pick.subject.name
     work = pick.item.work.strip()
-    parts = ["\n".join(fit.trim(pick.lines)), "",
-             f"{DASH} {who}: {work}" if work else f"{DASH} {who}"]
+    credit = [f"{DASH} {who}: {work}" if work else f"{DASH} {who}"]
     if show_note and pick.item.note:
-        parts.extend(wrap([pick.item.note], fit.width))
-    return "\n".join(parts)
+        credit.extend(wrap([pick.item.note], fit.width))
+    parts = {"quote": "\n".join(fit.trim(pick.lines)), "author": "\n".join(credit)}
+    if styles is not None:
+        # Only now: escaping before the wrap or the trim would count "&amp;" as
+        # five characters, and could cut it in two.
+        parts = {part: _span(text, styles[part]) for part, text in parts.items()}
+        if styles["quote"].size != 100:
+            # hyprlock's renderer lays a scale of 1 over the whole text, which
+            # beats any size set at its very first character (hyprgraphics,
+            # TextResource.cpp). A zero-width space takes that place.
+            parts["quote"] = "\u200b" + parts["quote"]
+    return f"{parts['quote']}\n\n{parts['author']}"
+
+
+def _span(text: str, style: config.Style) -> str:
+    """``text`` escaped for Pango markup, in one <span> if ``style`` changes it."""
+    attrs = []
+    if style.bold:
+        attrs.append("weight='bold'")
+    if style.italic:
+        attrs.append("style='italic'")
+    if style.color:
+        attrs.append(f"color='{style.color}'")
+    if style.size != 100:
+        attrs.append(f"size='{style.size}%'")
+    if style.opacity != 100:
+        attrs.append(f"alpha='{style.opacity}%'")
+    escaped = html.escape(text, quote=False)
+    return f"<span {' '.join(attrs)}>{escaped}</span>" if attrs else escaped
 
 
 def _load_recent() -> list[str]:

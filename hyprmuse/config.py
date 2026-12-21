@@ -1,8 +1,10 @@
 """XDG paths and user configuration."""
 
 import os
+import re
 import sys
 import tomllib
+from dataclasses import dataclass, fields, replace
 from pathlib import Path
 
 APP = "hyprmuse"
@@ -41,6 +43,26 @@ MOST = 1_000_000
 # The values "weighting" takes.
 WEIGHTINGS = ("subject", "quote")
 
+
+@dataclass(frozen=True)
+class Style:
+    """How ``quote --markup`` shows a part of the text; the defaults change nothing."""
+
+    bold: bool = False
+    italic: bool = False
+    color: str = ""  # "#rrggbb"; empty keeps the label's colour
+    size: int = 100  # percent of the label's font size
+    opacity: int = 100  # percent; 100 is opaque
+
+
+# The style of each part of the lockscreen text: "quote" is the quote itself,
+# "author" the attribution line and the citation note.
+STYLES = {"quote": Style(), "author": Style(size=80, opacity=70)}
+
+# The least and the most each percentage in Style takes, both inclusive. A
+# fraction is cut to a whole number, as in LEAST.
+STYLE_RANGES = {"size": (10, 500), "opacity": (1, 100)}
+
 # The environment variable that holds the Genius API access token; it wins
 # over config.toml's [genius] access_token.
 GENIUS_TOKEN_ENV = "GENIUS_ACCESS_TOKEN"  # noqa: S105 - a variable's name, not a token
@@ -52,8 +74,10 @@ def load_config() -> dict:
     Returns DEFAULTS' keys plus "subjects", which maps a subject key to the
     settings given for it: "enabled" (a bool; false leaves the subject out of
     quotes) and "weight" (a float from 0 to MOST scaling how often it is drawn), each
-    present only when set. Every value holds to LEAST, MOST and WEIGHTINGS, so
-    callers need not check it.
+    present only when set, and "styles", which maps each key of STYLES to its
+    Style: the default, with the settings its [style.<key>] table names changed.
+    Every value holds to LEAST, MOST, WEIGHTINGS and STYLE_RANGES, and a colour
+    to "#rrggbb", so callers need not check it.
 
     A missing or unparsable file gives the defaults and no subject settings.
     A value of the wrong type or out of range is dropped, so the default
@@ -67,6 +91,9 @@ def load_config() -> dict:
     cfg.update(_quote_settings(_table(raw.get("quote", {}), "[quote]")))
     for key, table in _table(raw.get("subjects", {}), "[subjects]").items():
         subjects[key] = _subject_settings(table, f'[subjects."{key}"]')
+    styles = _table(raw.get("style", {}), "[style]")
+    cfg["styles"] = {part: _style(styles.get(part, {}), f"[style.{part}]", default)
+                     for part, default in STYLES.items()}
     return cfg
 
 
@@ -154,6 +181,32 @@ def _subject_settings(table, where: str) -> dict:
     return settings
 
 
+def _style(table, where: str, default: Style) -> Style:
+    """``default`` with the settings that ``table``, found at ``where``, sets validly.
+
+    Warns about each one it leaves out, and about ``table`` not being a table.
+    """
+    given = _table(table, where)
+    changes: dict = {}
+    for key in (f.name for f in fields(Style) if f.name in given):
+        if key in STYLE_RANGES:
+            least, most = STYLE_RANGES[key]
+            if (n := _number(given[key], least, most)) is not None:
+                changes[key] = int(n)
+            else:
+                _ignore(f"{where} {key}", given[key], f"a number from {least} to {most}")
+        elif key == "color":
+            if isinstance(given[key], str) and re.fullmatch("#[0-9a-fA-F]{6}", given[key]):
+                changes[key] = given[key]
+            else:
+                _ignore(f"{where} {key}", given[key], 'a color like "#e0e0e0"')
+        elif isinstance(given[key], bool):
+            changes[key] = given[key]
+        else:
+            _ignore(f"{where} {key}", given[key], "true or false")
+    return replace(default, **changes)
+
+
 def _table(given, where: str) -> dict:
     """``given`` if it is a TOML table, else {} with a warning naming ``where``."""
     if isinstance(given, dict):
@@ -162,14 +215,14 @@ def _table(given, where: str) -> dict:
     return {}
 
 
-def _number(given, least: float) -> float | None:
-    """``given`` as a float if it is a number from ``least`` to MOST, else None.
+def _number(given, least: float, most: float = MOST) -> float | None:
+    """``given`` as a float if it is a number from ``least`` to ``most``, else None.
 
     A bool is not a number here, though Python makes it an int.
     """
     if isinstance(given, bool) or not isinstance(given, (int, float)):
         return None
-    if not least <= given <= MOST:  # also false for nan
+    if not least <= given <= most:  # also false for nan
         return None
     return float(given)
 
