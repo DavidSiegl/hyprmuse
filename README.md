@@ -77,6 +77,7 @@ hyprmuse quote --domain poetry --width 50
 hyprmuse quote --max-lines 4 --max-chars 160  # fit a small label
 hyprmuse quote --source wikiquote --note
 hyprmuse quote --seed 42                # deterministic
+hyprmuse quote --markup                 # styled, as Pango markup for hyprlock
 ```
 
 `--lang` selects the Wikiquote language edition: `en` (the default), `de`, `fr`, `es`,
@@ -90,7 +91,7 @@ is throttled and cached; `add` is the slow step, `quote` reads only local files.
 ```ini
 label {
     monitor =
-    text = cmd[update:0] ~/.local/bin/hyprmuse quote --width 60
+    text = cmd[update:0] ~/.local/bin/hyprmuse quote --markup --width 60
     color = rgba(200, 200, 200, 1.0)
     font_size = 20
     font_family = Noto Sans
@@ -99,6 +100,12 @@ label {
     valign = center
 }
 ```
+
+hyprlock renders a label's text as Pango markup. `--markup` escapes the quote for it
+and makes the author line smaller and dimmer; without the flag, hyprmuse prints plain
+text. If your `hyprlock.conf` already escapes the output or wraps it in tags, for
+example with `sed` or `printf`, drop that when you add `--markup`: otherwise the text
+is escaped twice.
 
 From a checkout, the command is `/path/to/hyprmuse/.venv/bin/hyprmuse`.
 `quote.py` is kept as a compatibility shim, so an existing config pointing at

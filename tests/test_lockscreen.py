@@ -4,6 +4,7 @@ Everything goes through ``lockscreen.quote``, the module's only interface.
 """
 
 import json
+from xml.etree import ElementTree
 
 from hyprmuse import config, library, lockscreen
 from hyprmuse.sources.base import Item
@@ -274,3 +275,47 @@ def test_unreadable_history_is_tolerated():
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
     config.RECENT_FILE.write_text("garbage", encoding="utf-8")
     assert lockscreen.quote(cfg()) is not None
+
+
+# --- markup ------------------------------------------------------------------
+
+def parsed(markup):
+    """The root element of ``markup``, which must be well-formed."""
+    return ElementTree.fromstring(f"<markup>{markup}</markup>")  # noqa: S314 - our own output
+
+
+def shown(markup):
+    """The text a reader of ``markup`` sees."""
+    return "".join(parsed(markup).itertext())
+
+
+def test_markup_escapes_every_part_and_shows_the_plain_text():
+    store(Item(lines=["a < b & c > d"], work="R&B <live>", note="p. 3 & <4>"), name="A&B <C>")
+    plain = lockscreen.quote(cfg(), seed=1, show_note=True)
+    markup = lockscreen.quote(cfg(), seed=1, show_note=True, markup=True)
+    assert plain == "a < b & c > d\n\n— A&B <C>: R&B <live>\np. 3 & <4>"
+    assert shown(markup) == plain
+
+
+def test_markup_makes_the_author_line_and_note_smaller_and_dimmer_by_default():
+    store(Item(lines=["a line"], note="a note"), name="Some Name")
+    assert lockscreen.quote(cfg(), show_note=True, markup=True) == (
+        "a line\n\n<span size='80%' alpha='70%'>— Some Name\na note</span>")
+
+
+def test_markup_wraps_and_caps_the_text_before_escaping_it():
+    store(Item(lines=["a & b & c"], atomic=True))
+    exact = cfg(width=9, max_lines=1, max_chars=9)
+    assert shown(lockscreen.quote(exact, markup=True)).startswith("a & b & c\n\n")
+
+
+def test_markup_cut_to_max_chars_stays_well_formed():
+    store(Item(lines=["&&&&&&&&&&"], atomic=True))
+    assert shown(lockscreen.quote(cfg(max_chars=4), markup=True)).startswith("&&&…\n\n")
+
+
+def test_one_seed_picks_the_same_quote_with_and_without_markup():
+    store(*(Item(lines=[f"quote & {i}"]) for i in range(20)))
+    for seed in range(10):
+        assert shown(lockscreen.quote(cfg(), seed=seed, markup=True)) == (
+            lockscreen.quote(cfg(), seed=seed))

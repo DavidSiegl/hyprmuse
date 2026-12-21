@@ -25,6 +25,13 @@ def test_leading_flag_still_reaches_quote(capsys):
     assert code == 0 and out.out.strip()
 
 
+@pytest.mark.parametrize("argv", [["quote", "--markup"], ["--markup"]])
+def test_markup_flag_prints_markup(capsys, argv):
+    library.save(make_subject(name="A & B"))
+    code, out = run(argv, capsys)
+    assert code == 0 and "— A &amp; B" in out.out and "<span" in out.out
+
+
 def test_quote_with_no_library_is_not_an_error(capsys):
     code, out = run(["quote"], capsys)
     assert code == 0

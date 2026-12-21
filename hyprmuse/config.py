@@ -3,6 +3,7 @@
 import os
 import sys
 import tomllib
+from dataclasses import dataclass
 from pathlib import Path
 
 APP = "hyprmuse"
@@ -41,6 +42,19 @@ MOST = 1_000_000
 # The values "weighting" takes.
 WEIGHTINGS = ("subject", "quote")
 
+
+@dataclass(frozen=True)
+class Style:
+    """How ``quote --markup`` shows one part of the quote; the defaults change nothing."""
+
+    size: int = 100  # percent of the label's font size
+    opacity: int = 100  # percent; 100 is opaque
+
+
+# The style of each part of the lockscreen text: "quote" is the quote itself,
+# "author" the attribution line and the citation note.
+STYLES = {"quote": Style(), "author": Style(size=80, opacity=70)}
+
 # The environment variable that holds the Genius API access token; it wins
 # over config.toml's [genius] access_token.
 GENIUS_TOKEN_ENV = "GENIUS_ACCESS_TOKEN"  # noqa: S105 - a variable's name, not a token
@@ -52,7 +66,8 @@ def load_config() -> dict:
     Returns DEFAULTS' keys plus "subjects", which maps a subject key to the
     settings given for it: "enabled" (a bool; false leaves the subject out of
     quotes) and "weight" (a float from 0 to MOST scaling how often it is drawn), each
-    present only when set. Every value holds to LEAST, MOST and WEIGHTINGS, so
+    present only when set, and "styles", which maps each key of STYLES to its
+    Style. Every value holds to LEAST, MOST and WEIGHTINGS, so
     callers need not check it.
 
     A missing or unparsable file gives the defaults and no subject settings.
@@ -62,7 +77,7 @@ def load_config() -> dict:
     nothing.
     """
     subjects: dict[str, dict] = {}
-    cfg = {**DEFAULTS, "subjects": subjects}
+    cfg = {**DEFAULTS, "subjects": subjects, "styles": STYLES}
     raw = _read_file()
     cfg.update(_quote_settings(_table(raw.get("quote", {}), "[quote]")))
     for key, table in _table(raw.get("subjects", {}), "[subjects]").items():

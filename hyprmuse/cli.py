@@ -158,7 +158,7 @@ def cmd_quote(args) -> int:
             cfg[key] = flag
     text = lockscreen.quote(cfg, subject=args.subject, domain=args.domain,
                             source=args.source, seed=args.seed,
-                            show_note=args.note)
+                            show_note=args.note, markup=args.markup)
     if text is None and not library.load_all():
         print("No quotes stored yet — run: hyprmuse add \"Franz Kafka\"")
         return 0
@@ -225,6 +225,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--domain", default="", help="restrict to a domain")
     sp.add_argument("--source", default="", help="restrict to a source")
     sp.add_argument("--note", action="store_true", help="include the citation note")
+    sp.add_argument("--markup", action="store_true",
+                    help="print Pango markup, which hyprlock renders, "
+                    "with the author line styled")
     sp.add_argument("--seed", type=int, default=None, help="deterministic pick")
     sp.set_defaults(func=cmd_quote)
     return p
