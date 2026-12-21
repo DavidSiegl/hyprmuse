@@ -46,7 +46,7 @@ WEIGHTINGS = ("subject", "quote")
 
 @dataclass(frozen=True)
 class Style:
-    """How ``quote --markup`` shows one part of the text; the defaults change nothing."""
+    """How ``quote --markup`` shows a part of the text; the defaults change nothing."""
 
     bold: bool = False
     italic: bool = False
