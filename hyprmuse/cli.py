@@ -227,7 +227,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--note", action="store_true", help="include the citation note")
     sp.add_argument("--markup", action="store_true",
                     help="print Pango markup, which hyprlock renders, "
-                    "with the author line styled")
+                    "styled as [style.*] in config.toml says")
     sp.add_argument("--seed", type=int, default=None, help="deterministic pick")
     sp.set_defaults(func=cmd_quote)
     return p

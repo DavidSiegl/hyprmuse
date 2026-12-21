@@ -149,6 +149,12 @@ def _render(pick: _Pick, fit: _Fit, *, show_note: bool,
 def _span(text: str, style: config.Style) -> str:
     """``text`` escaped for Pango markup, in one <span> if ``style`` changes anything."""
     attrs = []
+    if style.bold:
+        attrs.append("weight='bold'")
+    if style.italic:
+        attrs.append("style='italic'")
+    if style.color:
+        attrs.append(f"color='{style.color}'")
     if style.size != 100:
         attrs.append(f"size='{style.size}%'")
     if style.opacity != 100:

@@ -1,5 +1,7 @@
 """Config loading and its fallbacks."""
 
+from dataclasses import replace
+
 import pytest
 
 from hyprmuse import config
@@ -148,3 +150,46 @@ def test_an_unsendable_environment_token_falls_back_to_the_file(capsys, monkeypa
     assert config.genius_token() == "from-file"
     err = capsys.readouterr().err
     assert config.GENIUS_TOKEN_ENV in err and "abc" not in err
+
+
+# --- styles ------------------------------------------------------------------
+
+@pytest.mark.parametrize("part", ["quote", "author"])
+@pytest.mark.parametrize(("setting", "toml", "read"), [
+    ("bold", "true", True),
+    ("italic", "true", True),
+    ("color", '"#E0e0e0"', "#E0e0e0"),
+    ("size", "10", 10),
+    ("size", "500", 500),
+    ("opacity", "1", 1),
+    ("opacity", "100", 100),
+])
+def test_a_style_setting_changes_only_itself(capsys, part, setting, toml, read):
+    _write(f"[style.{part}]\n{setting} = {toml}\n")
+    assert config.load_config()["styles"] == {
+        **config.STYLES, part: replace(config.STYLES[part], **{setting: read})}
+    assert capsys.readouterr().err == ""
+
+
+@pytest.mark.parametrize("part", ["quote", "author"])
+@pytest.mark.parametrize(("setting", "toml"), [
+    ("bold", "1"), ("italic", '"yes"'),
+    ("color", "7"), ("color", '"red"'), ("color", '"#e0e0e"'), ("color", '"#e0e0e0\\n"'),
+    ("size", '"big"'), ("size", "true"), ("size", "9"), ("size", "501"),
+    ("opacity", '"dim"'), ("opacity", "0"), ("opacity", "101"),
+])
+def test_a_bad_style_setting_keeps_its_default_and_is_named(capsys, part, setting, toml):
+    _write(f"[style.{part}]\n{setting} = {toml}\n")
+    assert config.load_config()["styles"] == config.STYLES
+    assert f"[style.{part}] {setting}" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(("toml", "named"), [
+    ("style = 1\n", "[style]"),
+    ("[style]\nquote = 1\n", "[style.quote]"),
+    ("[style]\nauthor = 1\n", "[style.author]"),
+])
+def test_a_style_that_is_not_a_table_is_ignored_and_named(capsys, toml, named):
+    _write(toml)
+    assert config.load_config()["styles"] == config.STYLES
+    assert named in capsys.readouterr().err

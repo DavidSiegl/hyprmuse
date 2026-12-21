@@ -444,3 +444,30 @@ def test_add_fails_on_a_key_its_source_cannot_fetch(capsys, monkeypatch, by_key)
     code, out = run(["add", "genius:999", "-y"], capsys)
     assert code == 1 and "no artist 999" in out.err
     assert by_key == [] and library.load_all() == []
+
+
+def test_quote_markup_takes_its_styles_from_the_config_file(capsys):
+    library.save(make_subject())
+    _write_config("[style.author]\nbold = true\n")
+    code, out = run(["quote", "--markup"], capsys)
+    assert code == 0 and "<span weight='bold' size='80%' alpha='70%'>— " in out.out
+
+
+def test_styles_leave_the_output_without_markup_alone(capsys):
+    library.save(make_subject())
+    _, plain = run(["quote", "--seed", "1"], capsys)
+    _write_config("[style.quote]\nbold = true\n[style.author]\nsize = 200\n")
+    _, styled = run(["quote", "--seed", "1"], capsys)
+    assert styled.out == plain.out
+
+
+@pytest.mark.parametrize("toml", [
+    "style = 1\n", "[style]\nquote = 1\n", "[style]\nauthor = 1\n",
+    '[style.author]\ncolor = "red"\n',
+])
+def test_quote_markup_survives_a_broken_style(capsys, toml):
+    library.save(make_subject())
+    _write_config(toml)
+    code, out = run(["quote", "--markup"], capsys)
+    assert code == 0 and "<span size='80%' alpha='70%'>— " in out.out
+    assert "style" in out.err

@@ -319,3 +319,13 @@ def test_one_seed_picks_the_same_quote_with_and_without_markup():
     for seed in range(10):
         assert shown(lockscreen.quote(cfg(), seed=seed, markup=True)) == (
             lockscreen.quote(cfg(), seed=seed))
+
+
+def test_markup_styles_each_part_as_its_settings_say():
+    store(Item(lines=["a line"]), name="Some Name")
+    styles = {"quote": config.Style(bold=True, italic=True, color="#e0e0e0", size=120,
+                                    opacity=90),
+              "author": config.Style()}
+    assert lockscreen.quote(cfg(styles=styles), markup=True) == (
+        "<span weight='bold' style='italic' color='#e0e0e0' size='120%' alpha='90%'>"
+        "a line</span>\n\n— Some Name")

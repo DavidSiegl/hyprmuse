@@ -102,7 +102,8 @@ label {
 ```
 
 hyprlock renders a label's text as Pango markup. `--markup` escapes the quote for it
-and makes the author line smaller and dimmer; without the flag, hyprmuse prints plain
+and makes the author line smaller and dimmer, or styles both as
+[`config.toml`](#configuration) says; without the flag, hyprmuse prints plain
 text. If your `hyprlock.conf` already escapes the output or wraps it in tags, for
 example with `sed` or `printf`, drop that when you add `--markup`: otherwise the text
 is escaped twice.
@@ -130,7 +131,21 @@ avoid_repeats = 20  # don't repeat within the last N quotes
 [subjects."genius:342499"]
 weight = 2.0
 enabled = true
+
+# how `quote --markup` shows the quote, and the author line with its note
+[style.quote]
+bold = true         # default false
+color = "#e0e0e0"   # "#rrggbb"; default: the label's own color
+
+[style.author]
+italic = true       # default false
+size = 80           # percent of the label's font size, 10 to 500
+opacity = 70        # percent, 1 to 100
 ```
+
+Both `[style.*]` tables take all five settings, and one you leave out keeps its default:
+`size` and `opacity` are 100 for the quote, 80 and 70 for the author line. They change
+nothing without `--markup`.
 
 `weighting = "subject"` is the default so a 162-song band does not drown out an
 author with nine quotes.
