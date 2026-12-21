@@ -3,7 +3,7 @@
 ## Planned features
 
 - **Each release attaches a PKGBUILD for that version.** AUR registration is closed
-  (2026-12-21, `.scratch/aur-package/issues/03`), so Arch users have no package pacman
+  (2026-12-21, issue #18), so Arch users have no package pacman
   tracks. The committed `packaging/aur/PKGBUILD` is at 0.3.1 while 2.0.0 is released,
   since only the paused hyprmuse-aur job moves it. `scripts/package` would write one for
   the version it builds, and the README's Setup would say to download it and run
