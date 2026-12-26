@@ -36,6 +36,18 @@
   workflow relies on the `ci-cd` ruleset to refuse the second, and here that does not
   require a branch to be up to date yet. Closed by agent-estate's `init/github-rules.py`,
   run by the owner, as the agents' token may not change a ruleset.
+- **A draft whose check has passed does not merge when it is marked ready.** `automerge.yml`
+  (rendered from agent-estate v0.5.0) runs on a `status` event alone and holds drafts, and
+  marking a draft ready posts no status. `docs/agents/README.md` ("Quality gate") sends
+  every pull request that way and does not say so (review 34, F1): one with nothing left to
+  push stays open until the held run of the Auto-merge workflow is rerun, or its next push.
+  Closed in agent-estate's template, whose `TODO.md` lists it, and a `copier update`.
+- **A URL in a commit subject is a broken link in the release notes.** `notes_since` in
+  `scripts/release` (rendered from agent-estate v0.5.0) puts a backslash before `.`, `_`,
+  `-`, `#` and `&` inside URLs too, and GitHub's autolinker keeps them in the address:
+  `https://example.com/a_b` links to a host that does not exist (review 34, F2). No subject
+  held a URL as of 2026-12-26. Closed by leaving URLs unescaped in agent-estate's template
+  (its `.scratch/template-ci/issues/03`), and a `copier update`.
 - **`quote`'s `--lines`, `--width`, `--max-lines` and `--max-chars` skip `config.LEAST`.**
   `cmd_quote` copies them into `cfg` after `load_config` has checked the file, so
   `--lines 0` finds no quote even in a full library and a negative width reaches the
