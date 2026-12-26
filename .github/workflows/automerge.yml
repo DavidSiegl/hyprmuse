@@ -1,16 +1,24 @@
 # Merges a pull request into main, with a merge commit, once the quality gate has passed
 # on its head commit, so a pull request lands without a human. Any file may change, as in
-# octoflow-ai's auto-merge (decided by the owner on 2026-11-05). So an agent's pull request
+# octoflow-ai's auto-merge (decided by agent-estate's owner on 2026-11-05). So an agent's pull request
 # is trusted not to loosen its own check, which CI runs from the pull request's own copy of
-# the files that configure it (CI's files, scripts/gate, conftest.py, pytest's, coverage's
-# and ruff's configuration, uv.lock), and not to loosen the check of every later one by
+# the files that configure it (CI's files, scripts/gate, scripts/release, conftest.py, pytest's,
+# coverage's and ruff's configuration, uv.lock), and not to loosen the check of every later one by
 # changing those files or this workflow on main. Held for a human: drafts, and pull
 # requests labelled no-automerge, from forks, or into another branch.
 #
-# Also held, with a comment saying why: a pull request that no longer raises the release
-# version over main's as main is now (scripts/release raised, run from main's copy), as when
-# another pull request raising to the same version merged after this one was built; merged,
-# it would go unreleased. Two runs at the same moment can still both pass this check.
+# A pull request behind main is brought up to date instead (GitHub's update-branch merges
+# main into it), and CI's check of its new head decides, as for any push. The ci-cd ruleset
+# requires that check on a head up to date with main (agent-estate's init/github-rules.py
+# sets it), so of two pull requests that passed at the same moment GitHub merges only the
+# first and refuses the second, which auto-merge then updates: should both raise to the same version, the
+# second's new run fails CI's Version check, so it never merges to go unreleased. A pull
+# request that conflicts with main fails the run and waits for a human.
+#
+# Nothing bounds those updates or orders the pull requests: one whose checks take longer than
+# main stands still is updated and checked again each time another merges first. Labelling
+# the others no-automerge until it has merged lets it through; one that passed while it was
+# labelled merges on a new result of its checks, or when this workflow's run for it is rerun.
 #
 # GitHub runs this from main's copy for status events, so a pull request cannot change
 # these rules for itself. It trusts a success only from Jenkins's GitHub App
@@ -19,7 +27,8 @@
 # It acts with AUTOMERGE_TOKEN, a fine-grained personal access token of the repository's
 # owner limited to this repository, with contents, pull requests and workflows read and
 # write. Not github.token: GitHub refuses that token a merge that changes .github/workflows/,
-# and starts no workflow for the push to main that a merge made with it makes. When the
+# and starts no workflow for a push made with it: neither the merge's to main nor an
+# update's to a pull request's branch. When the
 # secret is missing or the token has expired, every run fails at its first gh call and
 # pull requests wait for a human until it is replaced.
 name: Auto-merge
@@ -39,28 +48,37 @@ jobs:
     # No concurrency group: one would cancel a queued run when a third arrives, leaving a
     # passed pull request unmerged. gh pr merge --match-head-commit makes parallel runs safe.
     steps:
-      # main, whose scripts/release judges the pull request, with all history for its
-      # merge base.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: main
-          token: ${{ secrets.AUTOMERGE_TOKEN }}
-          fetch-depth: 0
       - shell: bash
         env:
           GH_TOKEN: ${{ secrets.AUTOMERGE_TOKEN }}
           GH_REPO: ${{ github.repository }}
           SHA: ${{ github.event.sha }}
         run: |
-          # 1 when a pull request may have passed but was not merged: a merge or a lookup failed.
+          # 1 when a pull request may have passed but was neither merged nor updated: a call failed.
           failed=0
+          # The number of commits on main that $SHA does not contain.
+          behind_main() {
+            gh api "repos/$GH_REPO/compare/main...$SHA" --jq .behind_by
+          }
+          # Succeeds, saying why, when pull request $1 no longer needs this run: another run
+          # merged it, someone closed it, or a run updated it so its head is no longer $SHA.
+          # Fails when it still does, or cannot be read.
+          settled() {
+            local now
+            now=$(gh pr view "$1" --json state,headRefOid --jq '[.state, .headRefOid] | @tsv') || return 1
+            case $now in
+              MERGED*) echo "#$1: already merged" ;;
+              CLOSED*) echo "#$1: closed" ;;
+              *$'\t'"$SHA") return 1 ;;
+              *) echo "#$1: its head moved on from $SHA; that commit's own checks decide" ;;
+            esac
+          }
+
           # Every open pull request whose head is the commit that passed.
           if ! prs=$(gh api "repos/$GH_REPO/commits/$SHA/pulls" --jq '.[] | select(.state == "open") | .number'); then
             echo "::error::could not list the pull requests at $SHA"
             exit 1
           fi
-          # Whether the work tree holds $SHA, with main's scripts/release kept aside to judge it.
-          checked_out=false
           for pr in $prs; do
             if ! fields=$(gh pr view "$pr" \
               --json headRefOid,headRefName,baseRefName,isDraft,isCrossRepository,labels \
@@ -72,46 +90,39 @@ jobs:
             fi
             IFS=$'\t' read -r head branch base draft fork held <<<"$fields"
             if [ "$head" != "$SHA" ]; then
-              echo "#$pr: its head moved on from $SHA; that commit's own check decides"
+              echo "#$pr: its head moved on from $SHA; that commit's own checks decide"
               continue
             elif [ "$base" != main ] || [ "$draft" = true ] || [ "$fork" = true ] || [ "$held" = true ]; then
               echo "#$pr: held (base $base, draft $draft, fork $fork, no-automerge $held)"
               continue
             fi
-            if [ "$checked_out" = false ]; then
-              if ! { cp scripts/release "$RUNNER_TEMP/release" &&
-                     git fetch --quiet origin "$SHA" && git checkout --quiet --detach "$SHA"; }; then
-                echo "::error::could not check out $SHA to judge its version"
-                exit 1
-              fi
-              checked_out=true
-            fi
-            raised=0
-            why=$(sh "$RUNNER_TEMP/release" raised main 2>&1 >/dev/null) || raised=$?
-            if [ "$raised" = 1 ]; then
-              # One comment per head commit, however often its success is reported.
-              body="Not merged at $SHA, since main moved on after this pull request was built: $why"
-              if ! seen=$(gh api --paginate "repos/$GH_REPO/issues/$pr/comments" --jq '.[].body'); then
-                echo "::error::#$pr: held, but its comments could not be read"
-                failed=1
-              elif ! grep -qF "Not merged at $SHA," <<<"$seen" && ! gh pr comment "$pr" --body "$body"; then
-                echo "::error::#$pr: held, but the comment saying why failed"
-                failed=1
-              fi
-              echo "#$pr: held, its version is not raised over main's: $why"
-              continue
-            elif [ "$raised" != 0 ]; then
-              echo "::error::#$pr: could not judge its version: $why"
+            if ! behind=$(behind_main); then
+              echo "::error::#$pr: could not compare $SHA with main"
               failed=1
               continue
             fi
-            if ! gh pr merge "$pr" --merge --match-head-commit "$SHA"; then
-              echo "::error::#$pr: merge failed"
+            if [ "$behind" = 0 ]; then
+              if gh pr merge "$pr" --merge --match-head-commit "$SHA"; then
+                echo "#$pr: merged"
+                gh api --method DELETE "repos/$GH_REPO/git/refs/heads/$branch" ||
+                  echo "::warning::#$pr: merged, but its branch $branch was not deleted"
+                continue
+              fi
+              settled "$pr" && continue
+              # The ruleset refuses a merge once main has moved on, as when another pull
+              # request merged since the comparison above: then it needs the update below.
+              if ! behind=$(behind_main) || [ "$behind" = 0 ]; then
+                echo "::error::#$pr: merge failed"
+                failed=1
+                continue
+              fi
+            fi
+            if gh api --method PUT "repos/$GH_REPO/pulls/$pr/update-branch" \
+                 -f expected_head_sha="$SHA" >/dev/null; then
+              echo "#$pr: $behind commits behind main; updated, and the checks of its new head decide"
+            elif ! settled "$pr"; then
+              echo "::error::#$pr: $behind commits behind main, and updating it failed, as the error above says; resolve a conflict with main by hand, else rerun this run"
               failed=1
-            else
-              echo "#$pr: merged"
-              gh api --method DELETE "repos/$GH_REPO/git/refs/heads/$branch" ||
-                echo "::warning::#$pr: merged, but its branch $branch was not deleted"
             fi
           done
           exit "$failed"
